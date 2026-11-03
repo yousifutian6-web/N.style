@@ -17,7 +17,8 @@
 var SHEET_NAME = 'お問い合わせ';
 var HEADERS = [
   '送信日時',
-  'お名前',
+  '保護者氏名',
+  'お子様の氏名',
   'メールアドレス',
   '電話番号',
   'ご希望',
@@ -55,7 +56,8 @@ function doPost(e) {
 
     sheet.appendRow([
       Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm:ss'),
-      data.name,
+      data.parentName,
+      data.childName,
       data.email,
       data.phone,
       data.service,
@@ -152,7 +154,8 @@ function parseRequest_(e) {
   }
   var raw = JSON.parse(e.postData.contents);
   return {
-    name: normalizeText_(raw.name),
+    parentName: normalizeText_(raw.parentName || raw.name),
+    childName: normalizeText_(raw.childName),
     email: normalizeText_(raw.email).toLowerCase(),
     phone: normalizeText_(raw.phone),
     grade: normalizeText_(raw.grade),
@@ -178,8 +181,12 @@ function validatePayload_(data) {
     return { ok: false, message: 'プライバシーポリシーへの同意が必要です。' };
   }
 
-  if (!data.name || data.name.length < 1 || data.name.length > 80) {
-    return { ok: false, message: 'お名前を正しく入力してください。' };
+  if (!data.parentName || data.parentName.length < 1 || data.parentName.length > 80) {
+    return { ok: false, message: '保護者氏名を正しく入力してください。' };
+  }
+
+  if (!data.childName || data.childName.length < 1 || data.childName.length > 80) {
+    return { ok: false, message: 'お子様の氏名を正しく入力してください。' };
   }
 
   if (!isValidEmail_(data.email) || data.email.length > 254) {
@@ -216,6 +223,8 @@ function validatePayload_(data) {
 
 function buildInquiryText_(data) {
   var lines = [];
+  lines.push('【保護者氏名】' + data.parentName);
+  lines.push('【お子様の氏名】' + data.childName);
   lines.push('【ご希望】' + data.service);
   lines.push('【学年】' + data.grade);
   if (data.concern) {
@@ -237,11 +246,11 @@ function isDuplicateRecent_(email) {
 
   var startRow = Math.max(2, lastRow - 30);
   var numRows = lastRow - startRow + 1;
-  var values = sheet.getRange(startRow, 1, numRows, 3).getValues();
+  var values = sheet.getRange(startRow, 1, numRows, 4).getValues();
   var now = new Date().getTime();
 
   for (var i = values.length - 1; i >= 0; i--) {
-    var rowEmail = String(values[i][2] || '').toLowerCase();
+    var rowEmail = String(values[i][3] || '').toLowerCase();
     if (rowEmail !== email) continue;
 
     var ts = values[i][0];
@@ -260,38 +269,43 @@ function getOrCreateSheet_(ss) {
   }
 
   if (sheet.getLastRow() === 0) {
-    sheet.appendRow(HEADERS);
-    sheet.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold');
-    sheet.setFrozenRows(1);
-    sheet.setColumnWidth(1, 160);
-    sheet.setColumnWidth(2, 140);
-    sheet.setColumnWidth(3, 220);
-    sheet.setColumnWidth(4, 140);
-    sheet.setColumnWidth(5, 200);
-    sheet.setColumnWidth(6, 420);
+    applyHeaders_(sheet);
     return sheet;
   }
 
-  // 旧5列（E列=お問い合わせ内容）→ ご希望列を追加して6列構成へ移行
   var lastCol = Math.max(sheet.getLastColumn(), 1);
   var first = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  var colB = String(first[1] || '');
   var colE = String(first[4] || '');
   var colF = String(first[5] || '');
 
+  // 旧5列（E列=お問い合わせ内容）→ ご希望列を追加
   if (colE === 'お問い合わせ内容' && colF !== 'お問い合わせ内容') {
     sheet.insertColumnAfter(4);
-    sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold');
-    sheet.setFrozenRows(1);
-    sheet.setColumnWidth(5, 200);
-    sheet.setColumnWidth(6, 420);
-  } else if (String(first[0]) !== HEADERS[0] || colE !== HEADERS[4] || colF !== HEADERS[5]) {
-    sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold');
-    sheet.setFrozenRows(1);
-    sheet.setColumnWidth(5, 200);
-    sheet.setColumnWidth(6, 420);
+    lastCol = Math.max(sheet.getLastColumn(), 1);
+    first = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+    colB = String(first[1] || '');
   }
 
+  // 旧「お名前」1列 → 保護者氏名 / お子様の氏名の2列へ
+  if (colB === 'お名前') {
+    sheet.insertColumnAfter(2);
+  }
+
+  applyHeaders_(sheet);
   return sheet;
+}
+
+function applyHeaders_(sheet) {
+  sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold');
+  sheet.setFrozenRows(1);
+  sheet.setColumnWidth(1, 160);
+  sheet.setColumnWidth(2, 140);
+  sheet.setColumnWidth(3, 140);
+  sheet.setColumnWidth(4, 220);
+  sheet.setColumnWidth(5, 140);
+  sheet.setColumnWidth(6, 200);
+  sheet.setColumnWidth(7, 420);
 }
 
 function normalizeText_(value) {

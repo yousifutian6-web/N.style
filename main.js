@@ -84,8 +84,11 @@
   }
 
   function validateClient(payload) {
-    if (!payload.name || payload.name.length > 80) {
-      return 'お名前を正しく入力してください。';
+    if (!payload.parentName || payload.parentName.length > 80) {
+      return '保護者氏名を正しく入力してください。';
+    }
+    if (!payload.childName || payload.childName.length > 80) {
+      return 'お子様の氏名を正しく入力してください。';
     }
     if (!isValidEmail(payload.email)) {
       return 'メールアドレスの形式が正しくありません。';
@@ -127,7 +130,8 @@
     }
 
     var payload = {
-      name: form.name.value.trim(),
+      parentName: form.parentName.value.trim(),
+      childName: form.childName.value.trim(),
       email: form.email.value.trim(),
       phone: form.phone.value.trim(),
       grade: form.grade.value,
