@@ -499,6 +499,14 @@
           <input type="tel" id="phone" name="phone" required maxlength="20" placeholder="例：090-1234-5678" autocomplete="tel">
         </div>
         <div class="form-group">
+          <label>希望する連絡方法<span class="required">必須</span></label>
+          <div class="checkbox-group">
+            <label><input type="radio" name="contactMethod" value="メール" required> メール</label>
+            <label><input type="radio" name="contactMethod" value="電話"> 電話</label>
+            <label><input type="radio" name="contactMethod" value="どちらでも可"> どちらでも可</label>
+          </div>
+        </div>
+        <div class="form-group">
           <label for="grade">お子さんの学年<span class="required">必須</span></label>
           <select id="grade" name="grade" required>
             <option value="" disabled selected>選択してください</option>
@@ -516,6 +524,10 @@
             <option value="高校3年生">高校3年生</option>
             <option value="その他">その他</option>
           </select>
+        </div>
+        <div class="form-group">
+          <label for="school">学校名<span class="required">必須</span></label>
+          <input type="text" id="school" name="school" required maxlength="80" placeholder="例：松山○○高等学校　※在籍していない場合は「なし」" autocomplete="organization">
         </div>
         <div class="form-group">
           <label for="service">ご希望の内容<span class="required">必須</span></label>
@@ -550,7 +562,7 @@
         </div>
         <button type="submit" class="btn btn--submit btn--lg" id="contactSubmit">相談内容を送る</button>
         <p class="form-status" id="formStatus" role="status" aria-live="polite" hidden></p>
-        <p class="form-note">※ご入力いただいたメールアドレス宛にご返信いたします。迷惑メールフォルダもご確認ください。</p>
+        <p class="form-note">※ご希望の連絡方法でご連絡いたします。メールの場合は、迷惑メールフォルダもご確認ください。</p>
       </form>
 
       <div class="cta__alt fade-in">

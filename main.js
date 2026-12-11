@@ -96,8 +96,14 @@
     if (!isValidPhone(payload.phone)) {
       return '電話番号は10桁以上で入力してください。';
     }
+    if (!payload.contactMethod) {
+      return '希望する連絡方法を選択してください。';
+    }
     if (!payload.grade) {
       return 'お子さんの学年を選択してください。';
+    }
+    if (!payload.school || payload.school.length > 80) {
+      return '学校名を入力してください。';
     }
     if (!payload.service) {
       return 'ご希望の内容を選択してください。';
@@ -134,7 +140,9 @@
       childName: form.childName.value.trim(),
       email: form.email.value.trim(),
       phone: form.phone.value.trim(),
+      contactMethod: (form.contactMethod && form.contactMethod.value) ? form.contactMethod.value : '',
       grade: form.grade.value,
+      school: form.school ? form.school.value.trim() : '',
       service: form.service ? form.service.value : '',
       concern: getConcerns(),
       message: form.message.value.trim(),

@@ -19,8 +19,10 @@ var HEADERS = [
   '送信日時',
   '保護者氏名',
   'お子様の氏名',
+  '学校名',
   'メールアドレス',
   '電話番号',
+  '希望連絡方法',
   'ご希望',
   'お問い合わせ内容'
 ];
@@ -31,6 +33,11 @@ var ALLOWED_SERVICES = {
   '料金・コースの確認': true,
   'まずは話を聞いてみたい': true,
   'その他': true
+};
+var ALLOWED_CONTACT_METHODS = {
+  'メール': true,
+  '電話': true,
+  'どちらでも可': true
 };
 var RATE_LIMIT_SECONDS = 60;
 var PROP_SPREADSHEET_ID = 'SPREADSHEET_ID';
@@ -58,8 +65,10 @@ function doPost(e) {
       Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy/MM/dd HH:mm:ss'),
       data.parentName,
       data.childName,
+      data.school,
       data.email,
       data.phone,
+      data.contactMethod,
       data.service,
       inquiryText
     ]);
@@ -156,8 +165,10 @@ function parseRequest_(e) {
   return {
     parentName: normalizeText_(raw.parentName || raw.name),
     childName: normalizeText_(raw.childName),
+    school: normalizeText_(raw.school),
     email: normalizeText_(raw.email).toLowerCase(),
     phone: normalizeText_(raw.phone),
+    contactMethod: normalizeText_(raw.contactMethod),
     grade: normalizeText_(raw.grade),
     service: normalizeText_(raw.service),
     concern: normalizeText_(raw.concern),
@@ -197,8 +208,16 @@ function validatePayload_(data) {
     return { ok: false, message: '電話番号の形式が正しくありません。' };
   }
 
+  if (!data.contactMethod || !ALLOWED_CONTACT_METHODS[data.contactMethod]) {
+    return { ok: false, message: '希望する連絡方法を選択してください。' };
+  }
+
   if (!data.grade || data.grade.length > 40) {
     return { ok: false, message: 'お子さんの学年を選択してください。' };
+  }
+
+  if (!data.school || data.school.length > 80) {
+    return { ok: false, message: '学校名を入力してください。' };
   }
 
   if (!data.service || !ALLOWED_SERVICES[data.service]) {
@@ -225,6 +244,8 @@ function buildInquiryText_(data) {
   var lines = [];
   lines.push('【保護者氏名】' + data.parentName);
   lines.push('【お子様の氏名】' + data.childName);
+  lines.push('【学校名】' + data.school);
+  lines.push('【希望連絡方法】' + data.contactMethod);
   lines.push('【ご希望】' + data.service);
   lines.push('【学年】' + data.grade);
   if (data.concern) {
@@ -246,11 +267,11 @@ function isDuplicateRecent_(email) {
 
   var startRow = Math.max(2, lastRow - 30);
   var numRows = lastRow - startRow + 1;
-  var values = sheet.getRange(startRow, 1, numRows, 4).getValues();
+  var values = sheet.getRange(startRow, 1, numRows, 5).getValues();
   var now = new Date().getTime();
 
   for (var i = values.length - 1; i >= 0; i--) {
-    var rowEmail = String(values[i][3] || '').toLowerCase();
+    var rowEmail = String(values[i][4] || '').toLowerCase();
     if (rowEmail !== email) continue;
 
     var ts = values[i][0];
@@ -273,8 +294,25 @@ function getOrCreateSheet_(ss) {
     return sheet;
   }
 
+  migrateColumns_(sheet);
+  applyHeaders_(sheet);
+  return sheet;
+}
+
+function readHeaderRow_(sheet) {
   var lastCol = Math.max(sheet.getLastColumn(), 1);
-  var first = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+  return sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+}
+
+function headerIndex_(first, name) {
+  for (var i = 0; i < first.length; i++) {
+    if (String(first[i] || '') === name) return i + 1;
+  }
+  return 0;
+}
+
+function migrateColumns_(sheet) {
+  var first = readHeaderRow_(sheet);
   var colB = String(first[1] || '');
   var colE = String(first[4] || '');
   var colF = String(first[5] || '');
@@ -282,18 +320,27 @@ function getOrCreateSheet_(ss) {
   // 旧5列（E列=お問い合わせ内容）→ ご希望列を追加
   if (colE === 'お問い合わせ内容' && colF !== 'お問い合わせ内容') {
     sheet.insertColumnAfter(4);
-    lastCol = Math.max(sheet.getLastColumn(), 1);
-    first = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
+    first = readHeaderRow_(sheet);
     colB = String(first[1] || '');
   }
 
   // 旧「お名前」1列 → 保護者氏名 / お子様の氏名の2列へ
   if (colB === 'お名前') {
     sheet.insertColumnAfter(2);
+    first = readHeaderRow_(sheet);
   }
 
-  applyHeaders_(sheet);
-  return sheet;
+  // お子様の氏名の右に学校名を追加
+  if (headerIndex_(first, '学校名') === 0 && headerIndex_(first, 'お子様の氏名') === 3) {
+    sheet.insertColumnAfter(3);
+    first = readHeaderRow_(sheet);
+  }
+
+  // 電話番号の右に希望連絡方法を追加
+  var phoneCol = headerIndex_(first, '電話番号');
+  if (phoneCol && headerIndex_(first, '希望連絡方法') === 0) {
+    sheet.insertColumnAfter(phoneCol);
+  }
 }
 
 function applyHeaders_(sheet) {
@@ -302,10 +349,12 @@ function applyHeaders_(sheet) {
   sheet.setColumnWidth(1, 160);
   sheet.setColumnWidth(2, 140);
   sheet.setColumnWidth(3, 140);
-  sheet.setColumnWidth(4, 220);
-  sheet.setColumnWidth(5, 140);
-  sheet.setColumnWidth(6, 200);
-  sheet.setColumnWidth(7, 420);
+  sheet.setColumnWidth(4, 180);
+  sheet.setColumnWidth(5, 220);
+  sheet.setColumnWidth(6, 140);
+  sheet.setColumnWidth(7, 140);
+  sheet.setColumnWidth(8, 200);
+  sheet.setColumnWidth(9, 420);
 }
 
 function normalizeText_(value) {
